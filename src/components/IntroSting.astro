@@ -1,0 +1,98 @@
+<script is:inline>
+	(function () {
+		var root = document.documentElement;
+		try {
+			if (sessionStorage.getItem('maand-intro') || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+				root.classList.add('intro-done');
+				return;
+			}
+		} catch (e) {
+			root.classList.add('intro-done');
+			return;
+		}
+		root.classList.add('intro-playing');
+	})();
+</script>
+<noscript><style>#intro-sting{display:none}</style></noscript>
+
+<div id="intro-sting" aria-hidden="true">
+	<canvas></canvas>
+</div>
+
+<script>
+	import { createSting, DUR } from '../scripts/sting';
+
+	const root = document.documentElement;
+	const el = document.getElementById('intro-sting');
+
+	if (el && root.classList.contains('intro-playing')) {
+		const canvas = el.querySelector('canvas')!;
+		const sting = createSting(canvas);
+		let start = 0;
+		let finished = false;
+		const failsafe = setTimeout(() => finish(), (DUR + 3) * 1000);
+
+		const finish = () => {
+			if (finished) return;
+			finished = true;
+			clearTimeout(failsafe);
+			try {
+				sessionStorage.setItem('maand-intro', '1');
+			} catch (e) {}
+			root.classList.remove('intro-playing');
+			el.classList.add('intro-leaving');
+			el.addEventListener('transitionend', () => el.remove(), { once: true });
+			setTimeout(() => el.remove(), 800);
+			window.removeEventListener('resize', sting.resize);
+			['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => window.removeEventListener(ev, finish));
+		};
+
+		const frame = (now: number) => {
+			if (finished) return;
+			if (!start) start = now;
+			const t = (now - start) / 1000;
+			try {
+				sting.render(Math.min(t, DUR));
+			} catch (e) {
+				finish();
+				return;
+			}
+			if (t >= DUR) finish();
+			else requestAnimationFrame(frame);
+		};
+
+		window.addEventListener('resize', sting.resize);
+		['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) =>
+			window.addEventListener(ev, finish, { passive: true }),
+		);
+		requestAnimationFrame(frame);
+	} else {
+		el?.remove();
+	}
+</script>
+
+<style is:global>
+	#intro-sting {
+		position: fixed;
+		inset: 0;
+		z-index: 100;
+		background: #212732;
+		transition: opacity 0.6s ease, transform 0.6s ease;
+	}
+	#intro-sting canvas {
+		width: 100%;
+		height: 100%;
+		display: block;
+	}
+	#intro-sting.intro-leaving {
+		opacity: 0;
+		transform: scale(1.04);
+		pointer-events: none;
+	}
+	html.intro-done #intro-sting {
+		display: none;
+	}
+	html.intro-playing {
+		overflow: hidden;
+	}
+</style>
